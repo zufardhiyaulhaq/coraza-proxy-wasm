@@ -84,9 +84,9 @@ func runHttpTrailerE2e(envoyHost string) error {
 		},
 	}
 
-	// Wait for envoy to be ready
+	// Wait up to 60s for envoy to be ready: it compiles the whole filter before it starts listening.
 	ready := false
-	for range 20 {
+	for range 120 {
 		resp, err := client.Get("https://" + envoyHost)
 		if err == nil && resp.StatusCode == http.StatusOK {
 			resp.Body.Close()

@@ -87,7 +87,7 @@ jobs:
         envoy_image:
           - envoyproxy/envoy:v1.39-latest
           - envoyproxy/envoy:v1.40-latest
-          - envoyproxy/envoy-dev:latest
+          - envoyproxy/envoy:dev
           - istio/proxyv2:1.31.6
           - istio/proxyv2:1.32.2
     steps:

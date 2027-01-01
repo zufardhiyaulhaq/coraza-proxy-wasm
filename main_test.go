@@ -1288,7 +1288,7 @@ func TestRetrieveAddressInfo(t *testing.T) {
 			name:              "IPv6 parse, usual circumstances",
 			addressProperty:   "[2001:db8::1]:8001",
 			portProperty:      8001,
-			expectIP:          "[2001:db8::1]",
+			expectIP:          "2001:db8::1",
 			expectPort:        8001,
 			requestHdrsAction: types.ActionPause,
 		},
@@ -1296,7 +1296,7 @@ func TestRetrieveAddressInfo(t *testing.T) {
 			name:              "IPv6 parse, port retrieved from address",
 			addressProperty:   "[2001:db8::1]:8002",
 			portProperty:      unsetPort,
-			expectIP:          "[2001:db8::1]",
+			expectIP:          "2001:db8::1",
 			expectPort:        8002,
 			requestHdrsAction: types.ActionPause,
 		},
@@ -1378,8 +1378,8 @@ func TestParseServerName(t *testing.T) {
 			expServerName:  "2001:db8::1",
 		},
 		"bad format": {
-			autorityHeader: "hostA:hostB:8080",
-			expServerName:  "hostA:hostB:8080",
+			autorityHeader: "hosta:hostb:8080",
+			expServerName:  "hosta:hostb:8080",
 		},
 	}
 	vmTest(t, func(t *testing.T, vm types.VMContext) {

@@ -13,7 +13,7 @@ Mind that a WAF is not a plug-and-play security solution. It requires a configur
 Targets:
   build*                  builds the Coraza wasm plugin.
   check                   runs lint and tests.
-  coverage                runs tests with coverage and race detector enabled.
+  coverage                runs tests with coverage, and with the race detector enabled for the native tests.
   doc                     runs godoc, access at http://localhost:6060
   e2e                     runs e2e tests with a built plugin against the example deployment.
   format                  formats code in this repository.

@@ -22,8 +22,14 @@ var addLicenseVersion = "04bfe4ee9ca5764577b029acc6a1957fd1997153" // https://gi
 var golangCILintVer = "v2.16.0"                                    // https://github.com/golangci/golangci-lint/releases
 var gosImportsVer = "v0.3.8"                                       // https://github.com/rinchsan/gosimports/releases/tag/v0.3.1
 
-// testTimeout is higher than the default 10m: every wasm test compiles the whole filter with the race detector enabled.
-const testTimeout = "-timeout=30m"
+const (
+	// wasmTestTimeout is higher than the default 10m: every wasm test compiles the whole filter.
+	wasmTestTimeout = "-timeout=20m"
+
+	// vmTest runs each test as a "go" and a "wasm" subtest, either directly under the test or one level below it.
+	skipGoTests   = "-skip=/^go$|//^go$"
+	skipWasmTests = "-skip=/^wasm$|//^wasm$"
+)
 
 var errCommitFormatting = errors.New("files not formatted, please commit formatting changes")
 
@@ -118,7 +124,7 @@ func Test() error {
 	return sh.RunV("go", "test", "-tags=coraza.rule.multiphase_evaluation", "./...")
 }
 
-// Coverage runs tests with coverage and race detector enabled.
+// Coverage runs tests with coverage, and with the race detector enabled for the native tests.
 func Coverage() error {
 	if err := os.MkdirAll("build", 0755); err != nil {
 		return err
@@ -128,20 +134,21 @@ func Coverage() error {
 		return errors.New("build/main.wasm not found, please run `go run mage.go build`")
 	}
 
+	// by default multiphase is enabled
+	profile, tags := "build/coverage_multi.txt", "-tags=coraza.rule.multiphase_evaluation"
 	if os.Getenv("MULTIPHASE_EVAL") == "false" {
-		// Test coraza-wasm filter without multiphase evaluation
-		if err := sh.RunV("go", "test", "-race", testTimeout, "-coverprofile=build/coverage.txt", "-covermode=atomic", "-coverpkg=./...", "./..."); err != nil {
-			return err
-		}
-		return sh.RunV("go", "tool", "cover", "-html=build/coverage.txt", "-o", "build/coverage.html")
-
-	} else {
-		// Test coraza-wasm filter with multiphase evaluation
-		if err := sh.RunV("go", "test", "-race", testTimeout, "-coverprofile=build/coverage_multi.txt", "-covermode=atomic", "-coverpkg=./...", "-tags=coraza.rule.multiphase_evaluation", "./..."); err != nil {
-			return err
-		}
-		return sh.RunV("go", "tool", "cover", "-html=build/coverage_multi.txt", "-o", "build/coverage.html")
+		profile, tags = "build/coverage.txt", "-tags="
 	}
+
+	if err := sh.RunV("go", "test", "-race", skipWasmTests, "-coverprofile="+profile, "-covermode=atomic", "-coverpkg=./...", tags, "./..."); err != nil {
+		return err
+	}
+	// The race detector and the coverage cannot see inside the wasm binary. They only instrument the wasm
+	// runtime, which makes compiling the filter about 10 times slower.
+	if err := sh.RunV("go", "test", wasmTestTimeout, skipGoTests, tags, "."); err != nil {
+		return err
+	}
+	return sh.RunV("go", "tool", "cover", "-html="+profile, "-o", "build/coverage.html")
 }
 
 // Doc runs godoc, access at http://localhost:6060
