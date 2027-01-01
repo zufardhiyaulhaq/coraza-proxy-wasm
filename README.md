@@ -159,6 +159,10 @@ configuration:
 
 - In order to mitigate as much as possible malicious requests (or connections open) sent upstream, it is recommended to keep the [CRS Early Blocking](https://coreruleset.org/20220302/the-case-for-early-blocking/) feature enabled (SecAction [`900120`](./wasmplugin/rules/crs-setup.conf.example)).
 
+#### Updating the embedded CRS
+
+[wasmplugin/rules/crs](./wasmplugin/rules/crs) is a copy of the `rules` directory of a CRS release (currently 4.32.0), with one difference: rules `920539` and `942132` run in phase 1 instead of phase 2. Both prepare state for rules that multiphase evaluation already runs in phase 1. Look for `coraza-proxy-wasm:` comments in the rule files, and keep `CRS_VERSION` in [ftw/Dockerfile](./ftw/Dockerfile) aligned.
+
 ### Running go-ftw (CRS Regression tests)
 
 The following command runs the [go-ftw](https://github.com/coreruleset/go-ftw) test suite against the filter with the CRS fully loaded.
