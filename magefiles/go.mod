@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	fortio.org/fortio v1.69.4
-	github.com/magefile/mage v1.15.0
-	golang.org/x/net v0.39.0
+	github.com/magefile/mage v1.17.0
+	golang.org/x/net v0.64.0
 )
 
 require (
@@ -21,6 +21,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/kortschak/goroutine v1.1.2 // indirect
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20250406160420-959f8f3db0fb // indirect
-	golang.org/x/sys v0.32.0 // indirect
-	golang.org/x/text v0.24.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
