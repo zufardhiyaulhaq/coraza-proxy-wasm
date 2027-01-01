@@ -36,7 +36,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Fetch last coraza version
-        run: go get -u github.com/corazawaf/coraza/v3@${{ steps.coraza-latest-commit.outputs.value }} && go mod tidy
+        # No -u: it would also upgrade Coraza's own dependencies to versions Coraza is not compatible with.
+        run: go get github.com/corazawaf/coraza/v3@${{ steps.coraza-latest-commit.outputs.value }} && go mod tidy
 
       - name: Build WASM filter
         run: go run mage.go build
