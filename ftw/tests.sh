@@ -37,5 +37,6 @@ FTW_CLOUDMODE=${FTW_CLOUDMODE:-false}
 
 FTW_INCLUDE=$([ "${FTW_INCLUDE}" == "" ] && echo "" || echo "-i ${FTW_INCLUDE}")
 
-/ftw run -d coreruleset/tests/regression/tests --config ftw.yml --read-timeout=60s --cloud=$FTW_CLOUDMODE $FTW_INCLUDE || exit 1
+# go-ftw retries without a pause. 20 tries, the default, take about 30ms: too short when the log copy to ftw.log is delayed.
+/ftw run -d coreruleset/tests/regression/tests --config ftw.yml --read-timeout=60s --max-marker-retries=2000 --cloud=$FTW_CLOUDMODE $FTW_INCLUDE || exit 1
 
