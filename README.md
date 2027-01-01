@@ -153,6 +153,44 @@ Each log is one JSON object on one line. `type` is `rule_match` or `debug`:
 - Envoy adds its own prefix to each line, such as `[info][wasm] ... wasm log coraza-filter:`. Parse the line from the first `{`.
 - Errors in the configuration, and requests without a matching WAF, are still logged as text.
 
+#### WAF fields in the access log of Envoy
+
+Envoy adds a prefix to every log line of a filter. To get lines that are only JSON, use the access log of Envoy: when a request ends, the filter gives its result to Envoy, and the access log format can read it.
+
+| Field | Value |
+|---|---|
+| `%FILTER_STATE(wasm.coraza_action:PLAIN)%` | The strongest action of all the matches, see `action` above |
+| `%FILTER_STATE(wasm.coraza_rule_ids:PLAIN)%` | The ids of the logged rules that matched, and of the rule that blocked, separated by commas |
+| `%FILTER_STATE(wasm.coraza_message:PLAIN)%` | The message of the first rule with that action |
+| `%FILTER_STATE(wasm.coraza_tx_id:PLAIN)%` | The `tx_id` of the other logs |
+
+The fields are empty when no rule matched, and also when the WAF did not check the request. This access log has a line only for requests that matched a rule. Add it to `access_log` of the HTTP connection manager, next to your normal one:
+
+```yaml
+access_log:
+  - name: waf
+    filter:
+      extension_filter:
+        name: envoy.access_loggers.extension_filters.cel
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.access_loggers.filters.cel.v3.ExpressionFilter
+          expression: "'wasm.coraza_action' in filter_state"
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+      log_format:
+        json_format:
+          time: "%START_TIME%"
+          status: "%RESPONSE_CODE%"
+          host: "%REQ(:AUTHORITY)%"
+          path: "%REQ(:PATH)%"
+          waf_action: "%FILTER_STATE(wasm.coraza_action:PLAIN)%"
+          waf_rule_ids: "%FILTER_STATE(wasm.coraza_rule_ids:PLAIN)%"
+          waf_message: "%FILTER_STATE(wasm.coraza_message:PLAIN)%"
+          waf_tx_id: "%FILTER_STATE(wasm.coraza_tx_id:PLAIN)%"
+```
+
+Use `json_format` and not a text format: `coraza_message` can have data of the request, and only `json_format` escapes it.
+
 ### Using CRS
 
 [Core Rule Set](https://github.com/coreruleset/coreruleset) comes embedded in the extension, in order to use it in the config, you just need to include it directly in the rules:

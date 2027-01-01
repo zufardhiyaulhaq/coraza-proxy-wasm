@@ -6,6 +6,7 @@ package main
 import (
 	"cmp"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -54,8 +55,44 @@ func runCorazaE2e(envoyHost, httpbinHost string) error {
 	if err = sh.RunV("go", "run", "github.com/corazawaf/coraza/v3/http/e2e/cmd/httpe2e", "--proxy-hostport",
 		"http://"+envoyHost, "--httpbin-hostport", "http://"+httpbinHost, "--nulled-body"); err != nil {
 		sh.RunV("docker", "compose", "-f", dockerComposeFilePath, "logs", "envoy")
+		return err
 	}
-	return err
+	return checkAccessLog(dockerComposeFilePath)
+}
+
+// checkAccessLog checks that Envoy writes the result of the WAF in its access log, for the requests of httpe2e.
+func checkAccessLog(dockerComposeFilePath string) error {
+	type entry struct {
+		Path    *string `json:"access_log_path"`
+		Action  *string `json:"waf_action"`
+		RuleIDs *string `json:"waf_rule_ids"`
+		TxID    *string `json:"waf_tx_id"`
+	}
+	var output string
+	for range 20 {
+		var err error
+		if output, err = sh.Output("docker", "compose", "-f", dockerComposeFilePath, "logs", "--no-log-prefix", "envoy"); err != nil {
+			return fmt.Errorf("getting envoy logs: %w", err)
+		}
+		var denied, clean bool
+		for line := range strings.Lines(output) {
+			var e entry
+			if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &e) != nil || e.Path == nil {
+				continue
+			}
+			if e.Action == nil {
+				clean = clean || (e.RuleIDs == nil && e.TxID == nil)
+			} else if *e.Path == "/admin" && *e.Action == "denied" && e.RuleIDs != nil && *e.RuleIDs == "101" && e.TxID != nil {
+				denied = true
+			}
+		}
+		if denied && clean {
+			fmt.Printf("✅ Access log test passed\n")
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return fmt.Errorf("expected a request denied by rule 101 and a request without WAF fields in the access log, got:\n%s", output)
 }
 
 // runHttpTrailerE2e runs HTTP trailer E2E tests

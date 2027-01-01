@@ -19,6 +19,8 @@ services:
       - envoy
       - --service-node # required to export metrics
       - envoy
+      - --file-flush-interval-msec # the access log is flushed every 10s by default
+      - "100"
     volumes:
       - ../../build:/build
       - .:/conf
