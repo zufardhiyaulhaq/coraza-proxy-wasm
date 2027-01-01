@@ -90,14 +90,21 @@ func Format() error {
 		"-y=",
 		"-ignore", "**/*.yml",
 		"-ignore", "**/*.yaml",
-		"-ignore", "examples/**", "."); err != nil {
+		"-ignore", "examples/**",
+		"-ignore", "third_party/**", "."); err != nil {
 		return err
 	}
-	return sh.RunV("go", "run", fmt.Sprintf("github.com/rinchsan/gosimports/cmd/gosimports@%s", gosImportsVer),
+	// Everything except third_party, which holds copies of other projects.
+	goFiles, err := filepath.Glob("*.go")
+	if err != nil {
+		return err
+	}
+	args := append([]string{"run", fmt.Sprintf("github.com/rinchsan/gosimports/cmd/gosimports@%s", gosImportsVer),
 		"-w",
 		"-local",
 		"github.com/corazawaf/coraza-proxy-wasm",
-		".")
+		"internal", "magefiles", "wasmplugin"}, goFiles...)
+	return sh.RunV("go", args...)
 }
 
 // Lint verifies code quality.
