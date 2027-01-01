@@ -38,3 +38,5 @@ require (
 )
 
 replace github.com/wasilibs/go-re2 => github.com/zufardhiyaulhaq/go-re2 v1.13.1-envoy.1
+
+replace github.com/corazawaf/coraza/v3 => github.com/zufardhiyaulhaq/coraza/v3 v3.9.1-perf.1

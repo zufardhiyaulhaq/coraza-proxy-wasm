@@ -37,7 +37,11 @@ jobs:
 
       - name: Fetch last coraza version
         # No -u: it would also upgrade Coraza's own dependencies to versions Coraza is not compatible with.
-        run: go get github.com/corazawaf/coraza/v3@${{ steps.coraza-latest-commit.outputs.value }} && go mod tidy
+        # The replace directive is dropped to test upstream Coraza, not our fork.
+        run: |
+          go mod edit -dropreplace github.com/corazawaf/coraza/v3
+          go get github.com/corazawaf/coraza/v3@${{ steps.coraza-latest-commit.outputs.value }}
+          go mod tidy
 
       - name: Build WASM filter
         run: go run mage.go build
