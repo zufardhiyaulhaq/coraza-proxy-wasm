@@ -16,6 +16,8 @@ type pluginConfiguration struct {
 	metricLabels           map[string]string
 	defaultDirectives      string
 	perAuthorityDirectives map[string]string
+	// logFormat is the format of the rule match and debug logs.
+	logFormat string
 }
 
 type DirectivesMap map[string][]string
@@ -49,6 +51,14 @@ func parsePluginConfiguration(data []byte, infoLogger func(string)) (pluginConfi
 		config.directivesMap[directiveName] = directive
 		return true
 	})
+
+	config.logFormat = logFormatText
+	if logFormat := jsonData.Get("log_format"); logFormat.Exists() {
+		config.logFormat = logFormat.String()
+		if config.logFormat != logFormatText && config.logFormat != logFormatJSON {
+			return config, fmt.Errorf("invalid log_format %q, must be %q or %q", config.logFormat, logFormatText, logFormatJSON)
+		}
+	}
 
 	config.metricLabels = make(map[string]string)
 	jsonData.Get("metric_labels").ForEach(func(key, value gjson.Result) bool {

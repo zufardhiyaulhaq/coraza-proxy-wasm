@@ -124,8 +124,8 @@ func (ctx *corazaPlugin) OnPluginStart(pluginConfigurationSize int) types.OnPlug
 
 		// First we initialize our waf and our seclang parser
 		conf := coraza.NewWAFConfig().
-			WithErrorCallback(logError).
-			WithDebugLogger(debuglog.DefaultWithPrinterFactory(logPrinterFactory)).
+			WithErrorCallback(newErrorCallback(config.logFormat)).
+			WithDebugLogger(newDebugLogger(config.logFormat)).
 			// TODO(anuraaga): Make this configurable in plugin configuration.
 			// WithRequestBodyLimit(1024 * 1024 * 1024).
 			// WithRequestBodyInMemoryLimit(1024 * 1024 * 1024).
@@ -728,8 +728,14 @@ func (ctx *httpContext) handleInterruption(phase interruptionPhase, interruption
 	return types.ActionPause
 }
 
-func logError(error ctypes.MatchedRule) {
-	msg := error.ErrorLog()
+func newErrorCallback(format string) func(ctypes.MatchedRule) {
+	if format == logFormatJSON {
+		return func(mr ctypes.MatchedRule) { logError(mr, formatRuleMatchJSON(mr)) }
+	}
+	return func(mr ctypes.MatchedRule) { logError(mr, mr.ErrorLog()) }
+}
+
+func logError(error ctypes.MatchedRule, msg string) {
 	switch error.Rule().Severity() {
 	case ctypes.RuleSeverityEmergency:
 		proxywasm.LogCritical(msg)

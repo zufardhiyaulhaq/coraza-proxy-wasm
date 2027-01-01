@@ -243,6 +243,21 @@ func TestParsePluginConfiguration(t *testing.T) {
 	}
 }
 
+func TestParseLogFormat(t *testing.T) {
+	for config, expected := range map[string]string{
+		`{}`:                     logFormatText,
+		`{"log_format": "text"}`: logFormatText,
+		`{"log_format": "json"}`: logFormatJSON,
+	} {
+		cfg, err := parsePluginConfiguration([]byte(config), func(string) {})
+		require.NoError(t, err)
+		require.Equal(t, expected, cfg.logFormat)
+	}
+
+	_, err := parsePluginConfiguration([]byte(`{"log_format": "xml"}`), func(string) {})
+	require.EqualError(t, err, `invalid log_format "xml", must be "text" or "json"`)
+}
+
 func TestWAFMap(t *testing.T) {
 	w, _ := coraza.NewWAF(coraza.NewWAFConfig())
 
