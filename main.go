@@ -4,15 +4,17 @@
 package main
 
 import (
-	"github.com/tetratelabs/proxy-wasm-go-sdk/proxywasm"
+	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm"
 
 	"github.com/corazawaf/coraza-proxy-wasm/internal/auditlog"
-	"github.com/corazawaf/coraza-proxy-wasm/internal/operators"
 	"github.com/corazawaf/coraza-proxy-wasm/wasmplugin"
 )
 
-func main() {
-	operators.Register()
+// The plugin is built as a WASI reactor (-buildmode=c-shared): the host calls _initialize, which runs
+// the init functions, and main is never executed. All the setup must therefore happen in init.
+func init() {
 	auditlog.RegisterProxyWasmSerialWriter()
 	proxywasm.SetVMContext(wasmplugin.NewVMContext())
 }
+
+func main() {}

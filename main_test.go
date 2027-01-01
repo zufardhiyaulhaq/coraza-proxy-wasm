@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm/proxytest"
+	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm/types"
 	"github.com/stretchr/testify/require"
-	"github.com/tetratelabs/proxy-wasm-go-sdk/proxywasm/proxytest"
-	"github.com/tetratelabs/proxy-wasm-go-sdk/proxywasm/types"
 
 	"github.com/corazawaf/coraza-proxy-wasm/internal/auditlog"
 	"github.com/corazawaf/coraza-proxy-wasm/wasmplugin"
@@ -1288,7 +1288,7 @@ func TestRetrieveAddressInfo(t *testing.T) {
 			name:              "IPv6 parse, usual circumstances",
 			addressProperty:   "[2001:db8::1]:8001",
 			portProperty:      8001,
-			expectIP:          "[2001:db8::1]",
+			expectIP:          "2001:db8::1",
 			expectPort:        8001,
 			requestHdrsAction: types.ActionPause,
 		},
@@ -1296,7 +1296,7 @@ func TestRetrieveAddressInfo(t *testing.T) {
 			name:              "IPv6 parse, port retrieved from address",
 			addressProperty:   "[2001:db8::1]:8002",
 			portProperty:      unsetPort,
-			expectIP:          "[2001:db8::1]",
+			expectIP:          "2001:db8::1",
 			expectPort:        8002,
 			requestHdrsAction: types.ActionPause,
 		},
@@ -1378,8 +1378,8 @@ func TestParseServerName(t *testing.T) {
 			expServerName:  "2001:db8::1",
 		},
 		"bad format": {
-			autorityHeader: "hostA:hostB:8080",
-			expServerName:  "hostA:hostB:8080",
+			autorityHeader: "hosta:hostb:8080",
+			expServerName:  "hosta:hostb:8080",
 		},
 	}
 	vmTest(t, func(t *testing.T, vm types.VMContext) {
@@ -1465,14 +1465,14 @@ func vmTest(t *testing.T, f func(*testing.T, types.VMContext)) {
 	})
 
 	t.Run("wasm", func(t *testing.T) {
-		buildPath := filepath.Join("build", "mainraw.wasm")
+		buildPath := filepath.Join("build", "main.wasm")
 		wasm, err := os.ReadFile(buildPath)
 		if err != nil {
 			t.Fatal("wasm not found")
 		}
 		v, err := proxytest.NewWasmVMContext(wasm)
 		require.NoError(t, err)
-		defer v.Close()
+		defer func() { _ = v.Close() }()
 		f(t, v)
 	})
 }

@@ -1,11 +1,10 @@
 module github.com/corazawaf/coraza-proxy-wasm/magefiles
 
-go 1.23.8
+go 1.27.5
 
 require (
 	fortio.org/fortio v1.69.4
 	github.com/magefile/mage v1.15.0
-	github.com/tetratelabs/wabin v0.0.0-20230304001439-f6f874872834
 	golang.org/x/net v0.39.0
 )
 

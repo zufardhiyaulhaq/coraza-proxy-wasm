@@ -43,8 +43,9 @@ func runCorazaE2e(envoyHost, httpbinHost string) error {
 		_ = sh.RunV("docker", "compose", "--file", dockerComposeFilePath, "down", "-v")
 	}()
 
+	// httpe2e runs at the Coraza version pinned in go.mod, so the tests match the embedded engine.
 	// --nulled-body is needed because coraza-proxy-wasm returns a 200 OK with a nulled body when if the interruption happens after phase 3
-	if err = sh.RunV("go", "run", "github.com/corazawaf/coraza/v3/http/e2e/cmd/httpe2e@main", "--proxy-hostport",
+	if err = sh.RunV("go", "run", "github.com/corazawaf/coraza/v3/http/e2e/cmd/httpe2e", "--proxy-hostport",
 		"http://"+envoyHost, "--httpbin-hostport", "http://"+httpbinHost, "--nulled-body"); err != nil {
 		sh.RunV("docker", "compose", "-f", dockerComposeFilePath, "logs", "envoy")
 	}
@@ -83,9 +84,9 @@ func runHttpTrailerE2e(envoyHost string) error {
 		},
 	}
 
-	// Wait for envoy to be ready
+	// Wait up to 60s for envoy to be ready: it compiles the whole filter before it starts listening.
 	ready := false
-	for range 20 {
+	for range 120 {
 		resp, err := client.Get("https://" + envoyHost)
 		if err == nil && resp.StatusCode == http.StatusOK {
 			resp.Body.Close()
