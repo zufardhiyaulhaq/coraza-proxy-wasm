@@ -43,6 +43,12 @@ func runCorazaE2e(envoyHost, httpbinHost string) error {
 		_ = sh.RunV("docker", "compose", "--file", dockerComposeFilePath, "down", "-v")
 	}()
 
+	// httpe2e has its own wait, but only for 15s. Its directives answer "/" with a 424.
+	if err = waitForEnvoy(http.DefaultClient, "http://"+envoyHost, http.StatusFailedDependency); err != nil {
+		sh.RunV("docker", "compose", "-f", dockerComposeFilePath, "logs", "envoy")
+		return err
+	}
+
 	// httpe2e runs at the Coraza version pinned in go.mod, so the tests match the embedded engine.
 	// --nulled-body is needed because coraza-proxy-wasm returns a 200 OK with a nulled body when if the interruption happens after phase 3
 	if err = sh.RunV("go", "run", "github.com/corazawaf/coraza/v3/http/e2e/cmd/httpe2e", "--proxy-hostport",
@@ -84,21 +90,9 @@ func runHttpTrailerE2e(envoyHost string) error {
 		},
 	}
 
-	// Wait up to 60s for envoy to be ready: it compiles the whole filter before it starts listening.
-	ready := false
-	for range 120 {
-		resp, err := client.Get("https://" + envoyHost)
-		if err == nil && resp.StatusCode == http.StatusOK {
-			resp.Body.Close()
-			ready = true
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-		fmt.Println("Waiting for Envoy to be ready...")
-	}
-	if !ready {
+	if err := waitForEnvoy(client, "https://"+envoyHost, http.StatusOK); err != nil {
 		sh.RunV("docker", "compose", "-f", dockerComposeFilePath, "logs", "envoy")
-		return fmt.Errorf("timeout waiting for Envoy")
+		return err
 	}
 
 	// Run the actual test.
@@ -131,4 +125,21 @@ func runHttpTrailerE2e(envoyHost string) error {
 	fmt.Printf("✅ HTTP trailer test passed\n")
 
 	return nil
+}
+
+// waitForEnvoy waits up to 120s for a response with the wanted status: Envoy compiles the whole filter before it
+// starts listening.
+func waitForEnvoy(client *http.Client, url string, want int) error {
+	for range 240 {
+		resp, err := client.Get(url)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == want {
+				return nil
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+		fmt.Println("Waiting for Envoy to be ready...")
+	}
+	return fmt.Errorf("timeout waiting for a %d from Envoy at %s", want, url)
 }
