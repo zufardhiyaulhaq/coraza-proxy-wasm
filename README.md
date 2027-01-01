@@ -69,10 +69,10 @@ If you want to disable it, set the `MULTIPHASE_EVAL` environment variable to `fa
 
 ### Regex engine
 
-The `@rx` operator runs on [RE2](https://github.com/google/re2), translated from C++ to Go, and not on the `regexp` package of Go, which is many times slower with request bodies. Two parts of the repository make this possible:
+The `@rx` operator runs on [RE2](https://github.com/google/re2), translated from C++ to Go, and not on the `regexp` package of Go, which is many times slower with request bodies. Two parts make this possible:
 
 - `internal/rx`: the operator, copied from [coraza-wasilibs](https://github.com/corazawaf/coraza-wasilibs) v0.4.0. It gives the same results as the `@rx` of Coraza v3.9.0. When a new Coraza version changes its `@rx`, update this copy too.
-- `third_party/go-re2`: RE2, with [changes](third_party/go-re2/README.md) that limit its memory in Envoy.
+- [zufardhiyaulhaq/go-re2](https://github.com/zufardhiyaulhaq/go-re2/tree/envoy-wasm): RE2, a fork of [wasilibs/go-re2](https://github.com/wasilibs/go-re2) used through a `replace` directive in `go.mod`. Upstream allocates 1 GiB of memory up front, and Envoy does not start.
 
 ### Running the filter in an Envoy process
 
