@@ -118,6 +118,41 @@ In order to run the coraza-proxy-wasm we need to spin up an envoy configuration 
                             filename: "build/main.wasm"
 ```
 
+### Logs
+
+The filter writes three kinds of logs to the log of the proxy:
+
+| Log | Turned on by | Format |
+|---|---|---|
+| Rule matches | The `log` action of a rule | Text, or JSON with `"log_format": "json"` |
+| Debug logs | `SecDebugLogLevel` | Text, or JSON with `"log_format": "json"` |
+| Audit logs | `SecAuditEngine` | `SecAuditLogFormat`, after an `AuditLog:` prefix. `log_format` does not change them |
+
+`log_format` is a field of the plugin configuration, next to `directives_map`. The default is `text`:
+
+```json
+{
+    "log_format": "json",
+    "directives_map": {
+        "default": ["Include @recommended-conf", "SecRuleEngine On"]
+    },
+    "default_directives": "default"
+}
+```
+
+Each log is one JSON object on one line. `type` is `rule_match` or `debug`:
+
+```json
+{"type":"rule_match","message":"SQL Injection Attack Detected via libinjection","action":"warning","phase":2,"severity":"critical","rule_id":942100,"file":"@owasp_crs/REQUEST-942-APPLICATION-ATTACK-SQLI.conf","line":10313,"rev":"","ver":"OWASP_CRS/4.32.0","maturity":0,"accuracy":0,"tags":["attack-sqli"],"data":"Matched Data: ...","client_ip":"198.51.100.7","server_ip":"10.0.0.2","uri":"/search?q=...","tx_id":"UAUytHoNliXeZAIMMpH"}
+{"type":"debug","level":"info","message":"Finished","tx_id":"UAUytHoNliXeZAIMMpH","context_id":2}
+```
+
+- `action` is what the match did to the request: `denied`, `dropped`, `redirected`, `allowed`, `custom` or `warning` (nothing, which includes every match with `SecRuleEngine DetectionOnly`).
+- `tx_id` is the same in all the logs of a request. It is `transaction.id` in the audit log.
+- `message`, `data` and `uri` of a rule match are cut after 280 bytes, as in the text format.
+- Envoy adds its own prefix to each line, such as `[info][wasm] ... wasm log coraza-filter:`. Parse the line from the first `{`.
+- Errors in the configuration, and requests without a matching WAF, are still logged as text.
+
 ### Using CRS
 
 [Core Rule Set](https://github.com/coreruleset/coreruleset) comes embedded in the extension, in order to use it in the config, you just need to include it directly in the rules:

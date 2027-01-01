@@ -6,7 +6,10 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1452,6 +1455,181 @@ func TestHttpConnectRequest(t *testing.T) {
 
 				require.Equal(t, len(host.GetErrorLogs()), tt.logCount)
 			})
+		}
+	})
+}
+
+var hostLogPattern = regexp.MustCompile(`(?m)^.*?proxy_(\w+)_log: (.*)$`)
+
+// captureLogs returns a function that gives the lines logged since the call, as level and text. The Get*Logs methods
+// of the host return views into the memory of the filter, so their text changes when the filter reuses that memory.
+func captureLogs(t *testing.T) func() [][2]string {
+	t.Helper()
+	var b bytes.Buffer
+	w := log.Writer()
+	log.SetOutput(&b)
+	t.Cleanup(func() { log.SetOutput(w) })
+	return func() [][2]string {
+		var lines [][2]string
+		for _, m := range hostLogPattern.FindAllStringSubmatch(b.String(), -1) {
+			lines = append(lines, [2]string{m[1], m[2]})
+		}
+		return lines
+	}
+}
+
+// parseJSONLog fails on duplicate names and invalid UTF-8 too, which json.Unmarshal accepts.
+func parseJSONLog(t *testing.T, line string) map[string]any {
+	t.Helper()
+	require.True(t, jsontext.Value(line).IsValid(), line)
+	var entry map[string]any
+	require.NoError(t, json.Unmarshal([]byte(line), &entry), line)
+	return entry
+}
+
+func TestJSONRuleMatchLogs(t *testing.T) {
+	tests := []struct {
+		name     string
+		rule     string
+		engine   string
+		expected map[string]any
+	}{
+		{
+			name:     "deny",
+			rule:     `deny,status:403,severity:2`,
+			engine:   "On",
+			expected: map[string]any{"action": "denied", "severity": "critical"},
+		},
+		{
+			name:     "drop",
+			rule:     `drop,severity:2`,
+			engine:   "On",
+			expected: map[string]any{"action": "dropped"},
+		},
+		{
+			name:     "redirect",
+			rule:     `redirect:'https://example.com',severity:2`,
+			engine:   "On",
+			expected: map[string]any{"action": "redirected"},
+		},
+		{
+			name:     "allow",
+			rule:     `allow,severity:2`,
+			engine:   "On",
+			expected: map[string]any{"action": "allowed"},
+		},
+		{
+			name:     "pass",
+			rule:     `pass,severity:2`,
+			engine:   "On",
+			expected: map[string]any{"action": "warning"},
+		},
+		{
+			name:     "detection only",
+			rule:     `deny,severity:2`,
+			engine:   "DetectionOnly",
+			expected: map[string]any{"action": "warning"},
+		},
+	}
+
+	vmTest(t, func(t *testing.T, vm types.VMContext) {
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				conf, err := json.Marshal(map[string]any{
+					"log_format":         "json",
+					"default_directives": "default",
+					"directives_map": map[string][]string{"default": {
+						"SecRuleEngine " + tt.engine,
+						`SecRule REQUEST_HEADERS:X-Test "@rx attack" "id:1234,phase:1,log,msg:'Found %{MATCHED_VAR}',logdata:'in %{MATCHED_VAR_NAME}',tag:'t1',tag:'t2',rev:'3',ver:'v4',` + tt.rule + `"`,
+					}},
+				})
+				require.NoError(t, err)
+
+				host, reset := proxytest.NewHostEmulator(proxytest.NewEmulatorOption().WithVMContext(vm).WithPluginConfiguration(conf))
+				defer reset()
+				require.Equal(t, types.OnPluginStartStatusOK, host.StartPlugin())
+
+				logs := captureLogs(t)
+				id := host.InitializeHttpContext()
+				// The value tries to end the string and the line, and has a byte that is not valid UTF-8.
+				host.CallOnRequestHeaders(id, [][2]string{
+					{":path", "/hello?a=<b>"},
+					{":method", "GET"},
+					{":authority", "localhost"},
+					{"X-Test", "attack\"}\n{\"type\":\"forged\" <x>\xff"},
+				}, false)
+
+				var critical []string
+				for _, line := range logs() {
+					if line[0] == "critical" {
+						critical = append(critical, line[1])
+					}
+				}
+				require.Len(t, critical, 1)
+				require.Contains(t, critical[0], "<x>")
+
+				log := parseJSONLog(t, critical[0])
+				require.Equal(t, "rule_match", log["type"])
+				require.Equal(t, "Found attack\"}\n{\"type\":\"forged\" <x>\uFFFD", log["message"])
+				require.Equal(t, "in request_headers:x-test", strings.ToLower(log["data"].(string)))
+				require.EqualValues(t, 1234, log["rule_id"])
+				require.EqualValues(t, 1, log["phase"])
+				require.Equal(t, []any{"t1", "t2"}, log["tags"])
+				require.Equal(t, "3", log["rev"])
+				require.Equal(t, "v4", log["ver"])
+				require.Equal(t, "/hello?a=<b>", log["uri"])
+				require.NotEmpty(t, log["tx_id"])
+				for k, v := range tt.expected {
+					require.Equal(t, v, log[k], k)
+				}
+			})
+		}
+	})
+}
+
+func TestJSONDebugLogs(t *testing.T) {
+	conf := `{
+		"log_format": "json",
+		"directives_map": {"default": ["Include @demo-conf", "SecDebugLogLevel 9", "SecRuleEngine On", "Include @crs-setup-conf", "Include @owasp_crs/*.conf"]},
+		"default_directives": "default",
+		"per_authority_directives": {"localhost": "default"}
+	}`
+
+	vmTest(t, func(t *testing.T, vm types.VMContext) {
+		logs := captureLogs(t)
+		host, reset := proxytest.NewHostEmulator(proxytest.NewEmulatorOption().WithVMContext(vm).WithPluginConfiguration([]byte(conf)))
+		defer reset()
+		require.Equal(t, types.OnPluginStartStatusOK, host.StartPlugin())
+
+		id := host.InitializeHttpContext()
+		host.CallOnRequestHeaders(id, [][2]string{
+			{":path", "/a?x=1%27%20union%20select%20password%20from%20users--%ff\"\\"},
+			{":method", "GET"},
+			{":authority", "localhost"},
+			{"user-agent", "\x01\xff\"}\n"},
+		}, true)
+		host.CompleteHttpContext(id)
+
+		seen := map[string]int{}
+		var contextID bool
+		for _, line := range logs() {
+			if strings.HasPrefix(line[1], "AuditLog:") {
+				continue
+			}
+			// This fails on every line that is left in the text format.
+			log := parseJSONLog(t, line[1])
+			require.NotEmpty(t, log["message"])
+			if log["type"] == "debug" {
+				require.Equal(t, line[0], log["level"])
+			}
+			if log["context_id"] == float64(id) && log["tx_id"] != nil {
+				contextID = true
+			}
+			seen[fmt.Sprint(log["type"], " ", line[0])]++
+		}
+		require.True(t, contextID, "the context fields are missing")
+		for _, k := range []string{"debug debug", "debug info", "rule_match critical"} {
+			require.NotZero(t, seen[k], k)
 		}
 	})
 }
