@@ -31,10 +31,27 @@ Targets:
 
 Building the filter requires:
 
-- [Go](https://go.dev/doc/install)
-- [TinyGo](https://tinygo.org/getting-started/install/) `0.34.0`. Note: higher versions are currently not supported.
+- [Go](https://go.dev/doc/install) `1.27` or later. TinyGo is not used.
 
-Up to date required versions can be found looking at [`minGoVersion` and `tinygoMinorVersion` variables](./magefiles/magefile.go).
+### Runtime requirements
+
+The filter is a WASI reactor built with the standard Go toolchain. It needs a proxy whose proxy-wasm host implements all the WASI calls used by the Go runtime:
+
+- Envoy `1.39` or later
+- Istio `1.31` or later
+
+Do not run it on older versions: the filter may load, but the Go runtime can crash at the first garbage collection (see [golang/go#78513](https://github.com/golang/go/issues/78513)).
+
+### Container images
+
+Images are published to `ghcr.io/zufardhiyaulhaq/coraza-proxy-wasm`:
+
+| Git event | Image tags |
+|---|---|
+| Push to `main` | `main`, `main-busybox` |
+| Push of a version tag, e.g. `v1.2.3` | `1.2.3`, `1`, `latest` and the same tags with the `-busybox` suffix |
+
+A version tag also creates a GitHub release with the `.wasm` file attached. Images are only published after all the tests pass.
 
 ### Building the filter
 

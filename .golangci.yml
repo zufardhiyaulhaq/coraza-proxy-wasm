@@ -1,25 +1,23 @@
+version: "2"
+
 run:
-  deadline: 5m
+  timeout: 5m
 
 linters:
-  disable-all: true
+  default: none
   enable:
-    # Enabled by default, see https://golangci-lint.run/usage/linters#enabled-by-default
-    # - deadcode  # deprecated (since v1.49.0) due to: The owner seems to have abandoned the linter.
     - errcheck
-    - gosimple
+    - gocritic
     - govet
     - ineffassign
     - staticcheck
-    # - structcheck # deprecated (since v1.49.0) due to: The owner seems to have abandoned the linter.
-    - typecheck
     - unused
-    # - varcheck # deprecated (since v1.49.0) due to: The owner seems to have abandoned the linter.
-    - goimports
+  settings:
+    staticcheck:
+      # Bug and simplification checks only. Stylistic checks (ST*, QF*) are left out.
+      checks: ["SA*", "S1*"]
+
+formatters:
+  enable:
     - gofmt
-    - gocritic
-# issues:
-#   exclude-rules:
-#     - path: magefile\.go
-#       linters:
-#         - deadcode
+    - goimports

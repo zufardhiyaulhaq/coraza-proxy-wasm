@@ -17,8 +17,8 @@ import (
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/debuglog"
 	ctypes "github.com/corazawaf/coraza/v3/types"
-	"github.com/tetratelabs/proxy-wasm-go-sdk/proxywasm"
-	"github.com/tetratelabs/proxy-wasm-go-sdk/proxywasm/types"
+	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm"
+	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm/types"
 )
 
 type vmContext struct {
@@ -129,7 +129,7 @@ func (ctx *corazaPlugin) OnPluginStart(pluginConfigurationSize int) types.OnPlug
 			// TODO(anuraaga): Make this configurable in plugin configuration.
 			// WithRequestBodyLimit(1024 * 1024 * 1024).
 			// WithRequestBodyInMemoryLimit(1024 * 1024 * 1024).
-			// Limit equal to MemoryLimit: TinyGo compilation will prevent
+			// Limit equal to MemoryLimit: the no_fs_access build tag prevents
 			// buffering request body to files anyways.
 			WithRootFS(root)
 

@@ -15,68 +15,38 @@ import (
 
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
-	"github.com/tetratelabs/wabin/binary"
-	"github.com/tetratelabs/wabin/wasm"
 )
 
-var minGoVersion = "1.23"
-var minTinygoVersion = "0.34.0"
+var minGoVersion = "1.27"
 var addLicenseVersion = "04bfe4ee9ca5764577b029acc6a1957fd1997153" // https://github.com/google/addlicense
-var golangCILintVer = "v1.64.8"                                    // https://github.com/golangci/golangci-lint/releases
+var golangCILintVer = "v2.16.0"                                    // https://github.com/golangci/golangci-lint/releases
 var gosImportsVer = "v0.3.8"                                       // https://github.com/rinchsan/gosimports/releases/tag/v0.3.1
+
+// testTimeout is higher than the default 10m: every wasm test compiles the whole filter with the race detector enabled.
+const testTimeout = "-timeout=30m"
 
 var errCommitFormatting = errors.New("files not formatted, please commit formatting changes")
 
 func init() {
-	for _, check := range []struct {
-		lang       string
-		minVersion string
-	}{
-		{"tinygo", minTinygoVersion},
-		{"go", minGoVersion},
-	} {
-		if err := checkVersion(check.lang, check.minVersion); err != nil {
-			fmt.Printf("Error: %v\n", err)
-			os.Exit(1)
-		}
+	if err := checkGoVersion(minGoVersion); err != nil {
+		fmt.Printf("Error: %v\n", err)
+		os.Exit(1)
 	}
 }
 
-// checkVersion checks the minimum version of the specified language is supported.
-// Note: While it is likely, there are no guarantees that a newer version of the language will work
-func checkVersion(lang string, minVersion string) error {
-	var compare []string
-
-	switch lang {
-	case "go":
-		// Version can/cannot include patch version e.g.
-		// - go version go1.19 darwin/arm64
-		// - go version go1.19.2 darwin/amd64
-		goVersionRegex := regexp.MustCompile("go([0-9]+).([0-9]+).?([0-9]+)?")
-		v, err := sh.Output("go", "version")
-		if err != nil {
-			return fmt.Errorf("unexpected go error: %v", err)
-		}
-		compare = goVersionRegex.FindStringSubmatch(v)
-		if len(compare) != 4 {
-			return fmt.Errorf("unexpected go semver: %q", v)
-		}
-	case "tinygo":
-		tinygoVersionRegex := regexp.MustCompile("tinygo version ([0-9]+).([0-9]+).?([0-9]+)?")
-		v, err := sh.Output("tinygo", "version")
-		if err != nil {
-			return fmt.Errorf("unexpected tinygo error: %v", err)
-		}
-		// Assume a dev build is valid.
-		if strings.Contains(v, "-dev") {
-			return nil
-		}
-		compare = tinygoVersionRegex.FindStringSubmatch(v)
-		if len(compare) != 4 {
-			return fmt.Errorf("unexpected tinygo semver: %q", v)
-		}
-	default:
-		return fmt.Errorf("unexpected language: %s", lang)
+// checkGoVersion checks the minimum version of Go is supported.
+func checkGoVersion(minVersion string) error {
+	// Version can/cannot include patch version e.g.
+	// - go version go1.19 darwin/arm64
+	// - go version go1.19.2 darwin/amd64
+	goVersionRegex := regexp.MustCompile("go([0-9]+).([0-9]+).?([0-9]+)?")
+	v, err := sh.Output("go", "version")
+	if err != nil {
+		return fmt.Errorf("unexpected go error: %v", err)
+	}
+	compare := goVersionRegex.FindStringSubmatch(v)
+	if len(compare) != 4 {
+		return fmt.Errorf("unexpected go semver: %q", v)
 	}
 
 	compare = compare[1:]
@@ -92,7 +62,10 @@ func checkVersion(lang string, minVersion string) error {
 		baseN, _ := strconv.Atoi(base[i])
 		compareN, _ := strconv.Atoi(compare[i])
 		if baseN > compareN {
-			return fmt.Errorf("unexpected %s version, minimum want %q, have %q", lang, minVersion, strings.Join(compare, "."))
+			return fmt.Errorf("unexpected go version, minimum want %q, have %q", minVersion, strings.Join(compare, "."))
+		}
+		if baseN < compareN {
+			break
 		}
 	}
 	return nil
@@ -123,7 +96,7 @@ func Format() error {
 
 // Lint verifies code quality.
 func Lint() error {
-	if err := sh.RunV("go", "run", fmt.Sprintf("github.com/golangci/golangci-lint/cmd/golangci-lint@%s", golangCILintVer), "run"); err != nil {
+	if err := sh.RunV("go", "run", fmt.Sprintf("github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s", golangCILintVer), "run"); err != nil {
 		return err
 	}
 
@@ -151,20 +124,20 @@ func Coverage() error {
 		return err
 	}
 
-	if _, err := os.Stat("build/mainraw.wasm"); err != nil {
-		return errors.New("build/mainraw.wasm not found, please run `go run mage.go build`")
+	if _, err := os.Stat("build/main.wasm"); err != nil {
+		return errors.New("build/main.wasm not found, please run `go run mage.go build`")
 	}
 
 	if os.Getenv("MULTIPHASE_EVAL") == "false" {
 		// Test coraza-wasm filter without multiphase evaluation
-		if err := sh.RunV("go", "test", "-race", "-coverprofile=build/coverage.txt", "-covermode=atomic", "-coverpkg=./...", "./..."); err != nil {
+		if err := sh.RunV("go", "test", "-race", testTimeout, "-coverprofile=build/coverage.txt", "-covermode=atomic", "-coverpkg=./...", "./..."); err != nil {
 			return err
 		}
 		return sh.RunV("go", "tool", "cover", "-html=build/coverage.txt", "-o", "build/coverage.html")
 
 	} else {
 		// Test coraza-wasm filter with multiphase evaluation
-		if err := sh.RunV("go", "test", "-race", "-coverprofile=build/coverage_multi.txt", "-covermode=atomic", "-coverpkg=./...", "-tags=coraza.rule.multiphase_evaluation", "./..."); err != nil {
+		if err := sh.RunV("go", "test", "-race", testTimeout, "-coverprofile=build/coverage_multi.txt", "-covermode=atomic", "-coverpkg=./...", "-tags=coraza.rule.multiphase_evaluation", "./..."); err != nil {
 			return err
 		}
 		return sh.RunV("go", "tool", "cover", "-html=build/coverage_multi.txt", "-o", "build/coverage.html")
@@ -188,8 +161,6 @@ func Build() error {
 	}
 
 	buildTags := []string{
-		"custommalloc",     // https://github.com/wasilibs/nottinygc#usage
-		"nottinygc_envoy",  // https://github.com/wasilibs/nottinygc#using-with-envoy
 		"no_fs_access",     // https://github.com/corazawaf/coraza#build-tags
 		"memoize_builders", // https://github.com/corazawaf/coraza#build-tags
 	}
@@ -204,37 +175,15 @@ func Build() error {
 		buildTags = append(buildTags, "memstats")
 	}
 
-	buildTagArg := fmt.Sprintf("-tags='%s'", strings.Join(buildTags, " "))
-
-	// ~100MB initial heap
-	initialPages := 2100
-	if ipEnv := os.Getenv("INITIAL_PAGES"); ipEnv != "" {
-		if ip, err := strconv.Atoi(ipEnv); err != nil {
-			return err
-		} else {
-			initialPages = ip
-		}
-	}
-
-	buildArgs := []string{
-		"build",
-		"-gc=custom",
-		"-opt=2",
-		"-o", filepath.Join("build", "mainraw.wasm"),
-		"-scheduler=none",
-		"-target=wasip1",
-		buildTagArg,
-	}
-
-	if interpTimeout, ok := os.LookupEnv("INTERP_TIMEOUT"); ok {
-		buildArgs = append(buildArgs, "-interp-timeout="+interpTimeout)
-	}
-
-	if err := sh.RunV("tinygo", buildArgs...); err != nil {
-		return err
-	}
-
-	return patchWasm(filepath.Join("build", "mainraw.wasm"), filepath.Join("build", "main.wasm"), initialPages)
+	return sh.RunWithV(map[string]string{"GOOS": "wasip1", "GOARCH": "wasm"}, "go", "build",
+		// Builds a WASI reactor, which stays alive after initialization and exports the proxy-wasm callbacks.
+		"-buildmode=c-shared",
+		// Drops DWARF but keeps function names, needed for readable backtraces in the proxy logs.
+		"-ldflags=-w",
+		"-trimpath",
+		"-tags="+strings.Join(buildTags, ","),
+		"-o", filepath.Join("build", "main.wasm"),
+		".")
 }
 
 // Ftw runs ftw tests with a built plugin and Envoy. Requires docker.
@@ -276,33 +225,3 @@ func ReloadEnvoyExample() error {
 }
 
 var Default = Build
-
-func patchWasm(inPath, outPath string, initialPages int) error {
-	raw, err := os.ReadFile(inPath)
-	if err != nil {
-		return err
-	}
-	mod, err := binary.DecodeModule(raw, wasm.CoreFeaturesV2)
-	if err != nil {
-		return err
-	}
-
-	mod.MemorySection.Min = uint32(initialPages)
-
-	for _, imp := range mod.ImportSection {
-		switch {
-		case imp.Name == "fd_filestat_get":
-			imp.Name = "fd_fdstat_get"
-		case imp.Name == "path_filestat_get":
-			imp.Module = "env"
-			imp.Name = "proxy_get_header_map_value"
-		}
-	}
-
-	out := binary.EncodeModule(mod)
-	if err = os.WriteFile(outPath, out, 0644); err != nil {
-		return err
-	}
-
-	return nil
-}
