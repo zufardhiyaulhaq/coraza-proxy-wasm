@@ -685,6 +685,7 @@ func (ctx *httpContext) OnHttpStreamDone() {
 		// ProcessLogging is still called even if RuleEngine is off for potential logs generated before the engine is turned off.
 		// Internally, if the engine is off, no log phase rules are evaluated
 		ctx.tx.ProcessLogging()
+		ctx.setAccessLogProperties()
 
 		err := ctx.tx.Close()
 		if err != nil {

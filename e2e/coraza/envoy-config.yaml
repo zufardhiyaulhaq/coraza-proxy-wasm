@@ -26,6 +26,18 @@ static_resources:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: ingress_http
                 codec_type: auto
+                # Checked by checkAccessLog in magefiles/e2etest.go.
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          access_log_path: "%REQ(:PATH)%"
+                          waf_action: "%FILTER_STATE(wasm.coraza_action:PLAIN)%"
+                          waf_rule_ids: "%FILTER_STATE(wasm.coraza_rule_ids:PLAIN)%"
+                          waf_message: "%FILTER_STATE(wasm.coraza_message:PLAIN)%"
+                          waf_tx_id: "%FILTER_STATE(wasm.coraza_tx_id:PLAIN)%"
                 route_config:
                   # A custom response header is added for e2e testing purposes. A local response, triggered by an interruption,
                   # has to allow custom added headers like this. See https://github.com/corazawaf/coraza-proxy-wasm/pull/172
