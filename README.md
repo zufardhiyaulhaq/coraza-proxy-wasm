@@ -74,6 +74,13 @@ The `@rx` operator runs on [RE2](https://github.com/google/re2), translated from
 - `internal/rx`: the operator, copied from [coraza-wasilibs](https://github.com/corazawaf/coraza-wasilibs) v0.4.0. It gives the same results as the `@rx` of Coraza v3.9.0. When a new Coraza version changes its `@rx`, update this copy too.
 - [zufardhiyaulhaq/go-re2](https://github.com/zufardhiyaulhaq/go-re2/tree/envoy-wasm): RE2, a fork of [wasilibs/go-re2](https://github.com/wasilibs/go-re2) used through a `replace` directive in `go.mod`. Upstream allocates 1 GiB of memory up front, and Envoy does not start.
 
+### Coraza fork
+
+`go.mod` replaces Coraza with [zufardhiyaulhaq/coraza](https://github.com/zufardhiyaulhaq/coraza/tree/main), which is the release v3.9.0 with four open upstream pull requests (1750, 1889, 1946 and 1948) on top. They make most requests 20 to 30% faster and do not change which rules match.
+
+- To update Coraza: merge the new upstream release into the `main` branch of the fork, push a new tag, and change the version in `go.mod`. Coraza security fixes do not arrive without this step.
+- When upstream releases these changes, remove the `replace` directive.
+
 ### Running the filter in an Envoy process
 
 In order to run the coraza-proxy-wasm we need to spin up an envoy configuration including this as the filter config
