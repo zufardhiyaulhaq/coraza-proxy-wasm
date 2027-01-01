@@ -168,8 +168,7 @@ func Build() error {
 	}
 
 	buildTags := []string{
-		"no_fs_access",     // https://github.com/corazawaf/coraza#build-tags
-		"memoize_builders", // https://github.com/corazawaf/coraza#build-tags
+		"no_fs_access", // https://github.com/corazawaf/coraza#build-tags
 	}
 	// By default multiphase evaluation is enabled
 	if os.Getenv("MULTIPHASE_EVAL") != "false" {
