@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/proxy-wasm/proxy-wasm-go-sdk/proxywasm/proxytest"
@@ -1634,6 +1635,16 @@ func TestJSONDebugLogs(t *testing.T) {
 	})
 }
 
+// wasmVM loads the filter once for all the tests: wazero compiles the whole module each time, which takes seconds, or
+// more than a minute on a slow machine.
+var wasmVM = sync.OnceValues(func() (types.VMContext, error) {
+	wasm, err := os.ReadFile(filepath.Join("build", "main.wasm"))
+	if err != nil {
+		return nil, err
+	}
+	return proxytest.NewWasmVMContext(wasm)
+})
+
 func vmTest(t *testing.T, f func(*testing.T, types.VMContext)) {
 	t.Helper()
 
@@ -1643,14 +1654,8 @@ func vmTest(t *testing.T, f func(*testing.T, types.VMContext)) {
 	})
 
 	t.Run("wasm", func(t *testing.T) {
-		buildPath := filepath.Join("build", "main.wasm")
-		wasm, err := os.ReadFile(buildPath)
-		if err != nil {
-			t.Fatal("wasm not found")
-		}
-		v, err := proxytest.NewWasmVMContext(wasm)
+		v, err := wasmVM()
 		require.NoError(t, err)
-		defer func() { _ = v.Close() }()
 		f(t, v)
 	})
 }
