@@ -37,4 +37,4 @@ require (
 	rsc.io/binaryregexp v0.2.0 // indirect
 )
 
-replace github.com/wasilibs/go-re2 => ./third_party/go-re2
+replace github.com/wasilibs/go-re2 => github.com/zufardhiyaulhaq/go-re2 v1.13.1-envoy.1
