@@ -60,6 +60,13 @@ jobs:
       - name: Build WASM filter
         run: go run mage.go build
 
+      # Envoy drops a download above 32 MiB, and then the filter never loads.
+      - name: Check the size of the filter
+        run: |
+          size=$(stat -c %s build/main.wasm)
+          echo "$size bytes"
+          test "$size" -lt $((32 * 1024 * 1024))
+
       # Uploaded before the unit tests, so e2e and ftw results are available even if a unit test fails.
       - name: Upload WASM filter
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -78,6 +78,8 @@ The `@rx` operator runs on [RE2](https://github.com/google/re2), translated from
 
 `go.mod` replaces Coraza with [zufardhiyaulhaq/coraza](https://github.com/zufardhiyaulhaq/coraza/tree/main), which is the release v3.9.0 with four open upstream pull requests (1750, 1889, 1946 and 1948) on top. They make most requests 20 to 30% faster and do not change which rules match.
 
+The fork also leaves parts of the audit log out of the WebAssembly build. Together with the build tag that removes `@validateSchema`, this makes the filter 20 MB and not 40 MB. Envoy does not download a filter above 32 MiB, and CI checks this limit.
+
 - To update Coraza: merge the new upstream release into the `main` branch of the fork, push a new tag, and change the version in `go.mod`. Coraza security fixes do not arrive without this step.
 - When upstream releases these changes, remove the `replace` directive.
 
@@ -134,6 +136,8 @@ The filter writes three kinds of logs to the log of the proxy:
 | Rule matches | The `log` action of a rule | Text, or JSON with `"log_format": "json"` |
 | Debug logs | `SecDebugLogLevel` | Text, or JSON with `"log_format": "json"` |
 | Audit logs | `SecAuditEngine` | `SecAuditLogFormat`, after an `AuditLog:` prefix. `log_format` does not change them |
+
+The filter does not have the `OCSF` audit log format, the `HTTPS` and `Syslog` audit log types and the `@validateSchema` operator. A configuration that uses one of them does not load.
 
 `log_format` is a field of the plugin configuration, next to `directives_map`. The default is `text`:
 

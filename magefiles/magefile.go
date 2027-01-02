@@ -169,6 +169,8 @@ func Build() error {
 
 	buildTags := []string{
 		"no_fs_access", // https://github.com/corazawaf/coraza#build-tags
+		// The operator reads schema files from disk, which a filter can not do, and it makes the filter 5 MB bigger.
+		"coraza.disabled_operators.validateSchema",
 	}
 	// By default multiphase evaluation is enabled
 	if os.Getenv("MULTIPHASE_EVAL") != "false" {
